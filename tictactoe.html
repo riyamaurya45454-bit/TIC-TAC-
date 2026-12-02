@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tic Tac Toe</title>
+<style>
+  :root {
+    --bg: #f3efe6; --panel: #fffdf8; --line: #2b2b2b; --x: #c2410c; --o: #0f766e;
+    --text: #2b2b2b; --win: #fde68a; --muted: #6b665c;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #1a1a1d; --panel: #26262b; --line: #d8d4c8; --x: #fb923c; --o: #5eead4;
+            --text: #f1efe8; --win: #4b3f12; --muted: #a09b8e; }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; min-height: 100vh; display: grid; place-items: center;
+    background: var(--bg); color: var(--text); font-family: "Trebuchet MS", system-ui, sans-serif;
+  }
+  .game { width: min(92vw, 360px); text-align: center; }
+  h1 { margin: 0 0 12px; font-size: 28px; }
+  .modes { display: flex; gap: 8px; justify-content: center; margin-bottom: 12px; }
+  .modes button {
+    padding: 8px 14px; border-radius: 8px; border: 2px solid var(--line);
+    background: transparent; color: var(--text); cursor: pointer; font-size: 14px;
+  }
+  .modes button[aria-pressed="true"] { background: var(--line); color: var(--bg); }
+  .status { min-height: 28px; font-size: 18px; margin-bottom: 12px; }
+  .board {
+    display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px;
+    background: var(--line); padding: 8px; border-radius: 12px;
+  }
+  .cell {
+    aspect-ratio: 1; border: 0; border-radius: 6px; background: var(--panel);
+    font-size: clamp(40px, 14vw, 64px); font-weight: bold; cursor: pointer; color: var(--text);
+  }
+  .cell.x { color: var(--x); }
+  .cell.o { color: var(--o); }
+  .cell.win { background: var(--win); }
+  .cell:disabled { cursor: default; }
+  button:focus-visible { outline: 3px solid #3b82f6; outline-offset: 2px; }
+  .score { display: flex; justify-content: space-around; margin: 16px 0; color: var(--muted); }
+  .score b { display: block; font-size: 22px; color: var(--text); }
+  .reset {
+    padding: 10px 20px; border-radius: 8px; border: 0; cursor: pointer;
+    background: var(--line); color: var(--bg); font-size: 16px;
+  }
+</style>
+</head>
+<body>
+  <main class="game">
+    <h1>Tic Tac Toe</h1>
+    <div class="modes">
+      <button id="modeTwo" aria-pressed="true">2 players</button>
+      <button id="modeCpu" aria-pressed="false">vs Computer</button>
+    </div>
+    <div class="status" id="status" aria-live="polite"></div>
+    <div class="board" id="board"></div>
+    <div class="score">
+      <div><b id="scoreX">0</b>X wins</div>
+      <div><b id="scoreD">0</b>Draws</div>
+      <div><b id="scoreO">0</b>O wins</div>
+    </div>
+    <button class="reset" id="reset">New game</button>
+  </main>
+
+<script>
+  const LINES = [[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]];
+  const boardEl = document.getElementById("board");
+  const statusEl = document.getElementById("status");
+  const scores = { X: 0, O: 0, D: 0 };
+
+  let board, turn, over, vsCpu = false;
+
+  // Build the 9 cells once
+  const cells = [];
+  for (let i = 0; i < 9; i++) {
+    const c = document.createElement("button");
+    c.className = "cell";
+    c.setAttribute("aria-label", `Cell ${i + 1}`);
+    c.addEventListener("click", () => play(i));
+    boardEl.appendChild(c);
+    cells.push(c);
+  }
+
+  function winnerOf(b) {
+    for (const [a, c, d] of LINES) {
+      if (b[a] && b[a] === b[c] && b[a] === b[d]) return { who: b[a], line: [a, c, d] };
+    }
+    return null;
+  }
+
+  function newGame() {
+    board = Array(9).fill(null);
+    turn = "X";
+    over = false;
+    cells.forEach(c => { c.textContent = ""; c.className = "cell"; c.disabled = false; });
+    statusEl.textContent = "X's turn";
+  }
+
+  function play(i) {
+    if (over || board[i]) return;
+    board[i] = turn;
+    cells[i].textContent = turn;
+    cells[i].classList.add(turn.toLowerCase());
+
+    const w = winnerOf(board);
+    if (w) {
+      over = true;
+      w.line.forEach(k => cells[k].classList.add("win"));
+      statusEl.textContent = `${w.who} wins!`;
+      scores[w.who]++;
+    } else if (board.every(Boolean)) {
+      over = true;
+      statusEl.textContent = "It's a draw";
+      scores.D++;
+    } else {
+      turn = turn === "X" ? "O" : "X";
+      statusEl.textContent = `${turn}'s turn`;
+    }
+    updateScore();
+    if (over) { cells.forEach(c => c.disabled = true); return; }
+    if (vsCpu && turn === "O") setTimeout(cpuMove, 350);
+  }
+
+  // Minimax: computer plays O and never loses
+  function minimax(b, player) {
+    const w = winnerOf(b);
+    if (w) return w.who === "O" ? 1 : -1;
+    if (b.every(Boolean)) return 0;
+    let best = player === "O" ? -Infinity : Infinity;
+    for (let i = 0; i < 9; i++) {
+      if (b[i]) continue;
+      b[i] = player;
+      const s = minimax(b, player === "O" ? "X" : "O");
+      b[i] = null;
+      best = player === "O" ? Math.max(best, s) : Math.min(best, s);
+    }
+    return best;
+  }
+
+  function cpuMove() {
+    if (over) return;
+    let bestScore = -Infinity, move = -1;
+    for (let i = 0; i < 9; i++) {
+      if (board[i]) continue;
+      board[i] = "O";
+      const s = minimax(board, "X");
+      board[i] = null;
+      if (s > bestScore) { bestScore = s; move = i; }
+    }
+    play(move);
+  }
+
+  function updateScore() {
+    document.getElementById("scoreX").textContent = scores.X;
+    document.getElementById("scoreO").textContent = scores.O;
+    document.getElementById("scoreD").textContent = scores.D;
+  }
+
+  function setMode(cpu) {
+    vsCpu = cpu;
+    document.getElementById("modeTwo").setAttribute("aria-pressed", String(!cpu));
+    document.getElementById("modeCpu").setAttribute("aria-pressed", String(cpu));
+    scores.X = scores.O = scores.D = 0;
+    updateScore();
+    newGame();
+  }
+
+  document.getElementById("modeTwo").addEventListener("click", () => setMode(false));
+  document.getElementById("modeCpu").addEventListener("click", () => setMode(true));
+  document.getElementById("reset").addEventListener("click", newGame);
+
+  newGame();
+</script>
+</body>
+</html>
